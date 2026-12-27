@@ -1,0 +1,139 @@
+name: Build Decky Web Server Plugin
+
+on:
+  push:
+    branches: ["*"]
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable corepack (ships with Node.js)
+        run: corepack enable
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build plugin
+        run: pnpm run build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: decky-web-server
+          path: |
+            dist/
+            package.json
+            plugin.json
+            main.py
+            server.py
+            settings.py
+            README.md
+            LICENSE
+            assets/
+            defaults/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: decky-web-server
+          path: decky-web-server
+
+      - name: Create distribution zip
+        run: |
+          mkdir -p package/decky-web-server
+          cp -r decky-web-server/* package/decky-web-server/
+          cd package
+          zip -r "../decky-web-server-${{ github.ref_name }}.zip" decky-web-server
+
+      - name: Build release notes
+        id: notes
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PREV=$(git tag --sort=-v:refname | grep -E '^v' | grep -v "^${TAG}$" | head -n 1 || true)
+          echo "prev=${PREV}" >> $GITHUB_OUTPUT
+          {
+            echo "## Decky Web Server ${TAG}"
+            echo ""
+            echo "Decky Loader plugin that hosts a local static web server for other plugins. Each plugin gets its own subfolder under the shared sites root."
+            echo ""
+            echo "### Install (Decky: Install from ZIP)"
+            printf '1. Download `%s` from the Assets below.\n' "decky-web-server-${TAG}.zip"
+            echo "2. In Decky Loader: Settings/Developer -> Install Plugin from ZIP."
+            echo "3. Restart plugin loader / Steam if needed."
+            echo ""
+            echo "### Manual install (SSH)"
+            echo '```bash'
+            echo "cd /tmp"
+            echo "curl -L -o decky-web-server.zip https://github.com/binarygeek119/decky-web-server/releases/download/${TAG}/decky-web-server-${TAG}.zip"
+            echo "sudo rm -rf /home/deck/homebrew/plugins/decky-web-server"
+            echo "sudo unzip -o decky-web-server.zip -d /home/deck/homebrew/plugins/"
+            echo "sudo systemctl restart plugin_loader.service"
+            echo '```'
+            echo ""
+            echo "### Notes"
+            echo "- Starts a local static web server on boot (\`decky-web-server.service\`)."
+            echo "- Default URL: \`http://127.0.0.1:8888/\`"
+            echo "- Sites root: \`<DECKY_PLUGIN_SETTINGS_DIR>/sites\` (each folder is served as a subfolder)."
+            echo "- Other plugins can install web data via the Decky backend methods or the local HTTP API (\`/__decky_web_server__/api\`)."
+            echo ""
+            echo "### Changes"
+            if [ -n "$PREV" ]; then
+              git log --pretty=format:'- %s' "${PREV}..HEAD" || true
+            else
+              git log --pretty=format:'- %s' -n 20 || true
+            fi
+            echo ""
+          } > RELEASE_NOTES.md
+          echo "body_path=RELEASE_NOTES.md" >> $GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: decky-web-server-${{ github.ref_name }}.zip
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: false
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}

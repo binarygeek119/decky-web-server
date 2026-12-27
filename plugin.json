@@ -1,0 +1,16 @@
+{
+  "name": "decky-web-server",
+  "author": "binarygeek119",
+  "flags": [],
+  "publish": {
+    "tags": [
+      "web",
+      "server",
+      "hosting",
+      "html",
+      "http"
+    ],
+    "description": "Hosts a local web server for other Decky plugins. Each plugin can install its own site into a subfolder.",
+    "image": "https://opengraph.githubassets.com/1/binarygeek119/decky-web-server"
+  }
+}
