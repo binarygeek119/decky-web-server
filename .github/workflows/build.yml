@@ -1,4 +1,4 @@
-name: Build Decky Web Server Plugin
+name: Build Decky Chrome Plugin
 
 on:
   push:
@@ -50,18 +50,21 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: decky-web-server
+          name: decky-chromium
           path: |
             dist/
+            browser/
             package.json
             plugin.json
             main.py
-            server.py
             settings.py
+            client.js
             README.md
             LICENSE
+            py_modules/
+            tab_utils/
+            speeddial/
             assets/
-            defaults/
           if-no-files-found: error
 
   release:
@@ -78,15 +81,15 @@ jobs:
       - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
-          name: decky-web-server
-          path: decky-web-server
+          name: decky-chromium
+          path: decky-chromium
 
       - name: Create distribution zip
         run: |
-          mkdir -p package/decky-web-server
-          cp -r decky-web-server/* package/decky-web-server/
+          mkdir -p package/decky-chromium
+          cp -r decky-chromium/* package/decky-chromium/
           cd package
-          zip -r "../decky-web-server-${{ github.ref_name }}.zip" decky-web-server
+          zip -r "../decky-chromium-${{ github.ref_name }}.zip" decky-chromium
 
       - name: Build release notes
         id: notes
@@ -95,29 +98,27 @@ jobs:
           PREV=$(git tag --sort=-v:refname | grep -E '^v' | grep -v "^${TAG}$" | head -n 1 || true)
           echo "prev=${PREV}" >> $GITHUB_OUTPUT
           {
-            echo "## Decky Web Server ${TAG}"
+            echo "## Decky Chromium ${TAG}"
             echo ""
-            echo "Decky Loader plugin that hosts a local static web server for other plugins. Each plugin gets its own subfolder under the shared sites root."
+            echo "Fullscreen Chromium browser plugin for Steam Deck (QtWebEngine) with Decky Loader."
             echo ""
             echo "### Install (Decky: Install from ZIP)"
-            printf '1. Download `%s` from the Assets below.\n' "decky-web-server-${TAG}.zip"
+            printf '1. Download `%s` from the Assets below.\n' "decky-chromium-${TAG}.zip"
             echo "2. In Decky Loader: Settings/Developer -> Install Plugin from ZIP."
             echo "3. Restart plugin loader / Steam if needed."
             echo ""
             echo "### Manual install (SSH)"
             echo '```bash'
             echo "cd /tmp"
-            echo "curl -L -o decky-web-server.zip https://github.com/binarygeek119/decky-web-server/releases/download/${TAG}/decky-web-server-${TAG}.zip"
-            echo "sudo rm -rf /home/deck/homebrew/plugins/decky-web-server"
-            echo "sudo unzip -o decky-web-server.zip -d /home/deck/homebrew/plugins/"
+            echo "curl -L -o decky-chromium.zip https://github.com/binarygeek119/decky-chromium/releases/download/${TAG}/decky-chromium-${TAG}.zip"
+            echo "sudo rm -rf /home/deck/homebrew/plugins/decky-chromium"
+            echo "sudo unzip -o decky-chromium.zip -d /home/deck/homebrew/plugins/decky-chromium"
             echo "sudo systemctl restart plugin_loader.service"
             echo '```'
             echo ""
             echo "### Notes"
-            echo "- Starts a local static web server on boot (\`decky-web-server.service\`)."
-            echo "- Default URL: \`http://127.0.0.1:8888/\`"
-            echo "- Sites root: \`<DECKY_PLUGIN_SETTINGS_DIR>/sites\` (each folder is served as a subfolder)."
-            echo "- Other plugins can install web data via the Decky backend methods or the local HTTP API (\`/__decky_web_server__/api\`)."
+            echo "- Requires PySide6/QtWebEngine on the Deck (use the plugin's **Check/Install Dependencies** button)."
+            echo "- Widevine can be installed from the plugin settings."
             echo ""
             echo "### Changes"
             if [ -n "$PREV" ]; then
@@ -132,7 +133,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: decky-web-server-${{ github.ref_name }}.zip
+          files: decky-chromium-${{ github.ref_name }}.zip
           body_path: RELEASE_NOTES.md
           generate_release_notes: false
           draft: false
