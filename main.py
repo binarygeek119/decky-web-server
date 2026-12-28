@@ -312,7 +312,7 @@ WantedBy=multi-user.target
     # ------------------------- public API -------------------------
 
     @staticmethod
-    async def get_server_info():
+    async def get_server_info(*args, **kwargs):
         cfg = Plugin._load_config()
         host = cfg.get("host", DEFAULT_HOST)
         port = cfg.get("port", DEFAULT_PORT)
@@ -327,7 +327,7 @@ WantedBy=multi-user.target
         }
 
     @staticmethod
-    async def list_sites():
+    async def list_sites(*args, **kwargs):
         root = Plugin._root_dir()
         sites = []
         for name in sorted(os.listdir(root)):
@@ -341,7 +341,7 @@ WantedBy=multi-user.target
         return {"success": True, "sites": sites}
 
     @staticmethod
-    async def create_site(name: str):
+    async def create_site(name: str = "", *args, **kwargs):
         try:
             site_dir = Plugin._site_dir(name)
             os.makedirs(site_dir, exist_ok=True)
@@ -356,7 +356,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def delete_site(name: str):
+    async def delete_site(name: str = "", *args, **kwargs):
         try:
             site_name = _safe_name(name)
             site_dir = Plugin._site_dir(site_name)
@@ -370,7 +370,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def list_files(site: str, relative_path: str = ""):
+    async def list_files(site: str = "", relative_path: str = "", *args, **kwargs):
         try:
             base = Plugin._resolve_site_path(site, relative_path)
             if not os.path.exists(base):
@@ -390,7 +390,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def write_file(site: str, relative_path: str, content: str, encoding: str = "utf-8"):
+    async def write_file(site: str = "", relative_path: str = "", content: str = "", encoding: str = "utf-8", *args, **kwargs):
         """Write a text file into a site's folder. Creates parent dirs as needed."""
         try:
             if not relative_path or not str(relative_path).strip():
@@ -404,7 +404,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def write_binary(site: str, relative_path: str, content_base64: str):
+    async def write_binary(site: str = "", relative_path: str = "", content_base64: str = "", *args, **kwargs):
         """Write a binary file (base64 content) into a site's folder."""
         try:
             if not relative_path or not str(relative_path).strip():
@@ -419,7 +419,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def read_file(site: str, relative_path: str, encoding: str = "utf-8"):
+    async def read_file(site: str = "", relative_path: str = "", encoding: str = "utf-8", *args, **kwargs):
         try:
             target = Plugin._resolve_site_path(site, relative_path)
             with open(target, "r", encoding=encoding) as f:
@@ -428,7 +428,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def install_files(site: str, files: list, clean: bool = False):
+    async def install_files(site: str = "", files: list = None, clean: bool = False, *args, **kwargs):
         """Bulk-install files into a site.
 
         Each file item: {"path": "index.html", "content": "...", "base64": false}
@@ -475,7 +475,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def delete_file(site: str, relative_path: str = ""):
+    async def delete_file(site: str = "", relative_path: str = "", *args, **kwargs):
         try:
             site_name = _safe_name(site)
             target = Plugin._resolve_site_path(site_name, relative_path)
@@ -493,7 +493,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def get_site_path(name: str):
+    async def get_site_path(name: str = "", *args, **kwargs):
         try:
             site_name = _safe_name(name)
             return {"success": True, "name": site_name, "path": Plugin._site_dir(site_name), "url": f"{Plugin._base_url()}/{site_name}/"}
@@ -501,7 +501,7 @@ WantedBy=multi-user.target
             return {"success": False, "error": str(e)}
 
     @staticmethod
-    async def set_server_config(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT):
+    async def set_server_config(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, *args, **kwargs):
         try:
             host = (host or DEFAULT_HOST).strip() or DEFAULT_HOST
             port = int(port)
