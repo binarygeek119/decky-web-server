@@ -149,7 +149,7 @@ class Plugin:
             service_path = f"/etc/systemd/system/{SERVICE_NAME}"
             if os.path.exists(service_path):
                 os.remove(service_path)
-                subprocess.run(["systemctl", "daemon-reload"], check=False)
+                subprocess.run(["systemctl", "daemon-reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
             decky_plugin.logger.error(f"Failed to remove service: {e}")
 
@@ -228,11 +228,11 @@ WantedBy=multi-user.target
                 decky_plugin.logger.info(f"Updated {SERVICE_NAME}")
 
         if needs_reload:
-            subprocess.run(["systemctl", "daemon-reload"], check=False)
-            subprocess.run(["systemctl", "enable", SERVICE_NAME], check=False)
+            subprocess.run(["systemctl", "daemon-reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["systemctl", "enable", SERVICE_NAME], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         # Always (re)start to apply config
-        subprocess.run(["systemctl", "restart", SERVICE_NAME], check=False)
+        subprocess.run(["systemctl", "restart", SERVICE_NAME], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         decky_plugin.logger.info(f"{SERVICE_NAME} ensured (host={host} port={port} root={root})")
 
     @classmethod
