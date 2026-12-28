@@ -36,6 +36,32 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
     }
   };
 
+  const installServer = async () => {
+    setStatus("Installing/starting server...");
+    const res = await serverAPI.callPluginMethod<{}, any>("install_server", {});
+    if (res.success && (res.result as any)?.success) {
+      const r = res.result as any;
+      setInfo(r as ServerInfo);
+      setStatus(r.service_error ? `Server started (service warning: ${r.service_error})` : "Server installed/started");
+      await refresh();
+    } else {
+      setStatus((res.result as any)?.error || "Failed to install/start server");
+    }
+  };
+
+  const startServer = async () => {
+    setStatus("Starting server...");
+    const res = await serverAPI.callPluginMethod<{}, any>("start_server", {});
+    if (res.success && (res.result as any)?.success) {
+      const r = res.result as any;
+      setInfo(r as ServerInfo);
+      setStatus(r.service_error ? `Server start attempted (service warning: ${r.service_error})` : "Server started");
+      await refresh();
+    } else {
+      setStatus((res.result as any)?.error || "Failed to start server");
+    }
+  };
+
   useEffect(() => {
     refresh();
   }, []);
@@ -78,8 +104,19 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
+          <ButtonItem layout="below" onClick={installServer}>Install / Start Server</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={startServer}>Start Server</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
           <ButtonItem layout="below" onClick={refresh}>Refresh</ButtonItem>
         </PanelSectionRow>
+        {status ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: "12px", opacity: 0.9 }}>{status}</div>
+          </PanelSectionRow>
+        ) : null}
       </PanelSection>
 
       <PanelSection title="Create Site">

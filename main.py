@@ -270,7 +270,7 @@ WantedBy=multi-user.target
         except Exception as e:
             decky_plugin.logger.error(f"Fallback web server failed: {e}")
         finally:
-            cls._stop_server_process()
+            Plugin._stop_server_process()
 
     @classmethod
     def _stop_server_process(cls):
@@ -502,7 +502,81 @@ WantedBy=multi-user.target
                 Plugin._ensure_service()
             except Exception as e:
                 decky_plugin.logger.error(f"Failed to reconfigure service: {e}")
-            cls._stop_server_process()
+            Plugin._stop_server_process()
             return {"success": True, **(await self.get_server_info())}
         except Exception as e:
             return {"success": False, "error": str(e)}
+
+    async def start_server(self):
+        """Start the web server (service if available, otherwise fallback process)."""
+        try:
+            os.makedirs(Plugin._root_dir(), exist_ok=True)
+            service_error = None
+            try:
+                subprocess.run(["systemctl", "start", SERVICE_NAME], check=False)
+                active = subprocess.run(["systemctl", "is-active", SERVICE_NAME], capture_output=True, text=True)
+                is_active = (active.stdout or "").strip() == "active"
+            except Exception as e:
+                service_error = str(e)
+                is_active = False
+
+            if not is_active:
+                proc = getattr(Plugin, "server_process", None)
+                if proc is None or proc.poll() is not None:
+                    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else (shutil.which("python3") or "python3")
+                    if "PluginLoader" in os.path.basename(python):
+                        python = "/usr/bin/python3"
+                    Plugin.server_process = subprocess.Popen(
+                        [python, Plugin._server_script()],
+                        env=Plugin._service_env(),
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.STDOUT,
+                    )
+
+            info = await self.get_server_info()
+            info["success"] = True
+            info["service_error"] = service_error
+            info["service_active"] = is_active
+            return info
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    async def install_server(self):
+        """Install/enable/start the web server service (best-effort) and return status."""
+        try:
+            os.makedirs(Plugin._root_dir(), exist_ok=True)
+            service_error = None
+            try:
+                Plugin._ensure_service()
+            except Exception as e:
+                service_error = str(e)
+                decky_plugin.logger.error(f"Install server failed: {e}")
+
+            # Start fallback server if systemd service is not active.
+            try:
+                active = subprocess.run(["systemctl", "is-active", SERVICE_NAME], capture_output=True, text=True)
+                is_active = (active.stdout or "").strip() == "active"
+            except Exception:
+                is_active = False
+
+            if not is_active:
+                proc = getattr(Plugin, "server_process", None)
+                if proc is None or proc.poll() is not None:
+                    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else (shutil.which("python3") or "python3")
+                    if "PluginLoader" in os.path.basename(python):
+                        python = "/usr/bin/python3"
+                    Plugin.server_process = subprocess.Popen(
+                        [python, Plugin._server_script()],
+                        env=Plugin._service_env(),
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.STDOUT,
+                    )
+
+            info = await self.get_server_info()
+            info["success"] = True
+            info["service_error"] = service_error
+            info["service_active"] = is_active
+            return info
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
