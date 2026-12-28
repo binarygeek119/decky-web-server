@@ -21,11 +21,27 @@ type ServerInfo = {
   error?: string;
 };
 
+type UpdateInfo = {
+  success: boolean;
+  current?: string;
+  latest?: string;
+  tag?: string;
+  update_available?: boolean;
+  asset_url?: string | null;
+  error?: string;
+  message?: string;
+  updated?: boolean;
+  version?: string;
+};
+
 const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
   const [info, setInfo] = useState<ServerInfo | null>(null);
   const [sites, setSites] = useState<SiteInfo[]>([]);
   const [newSite, setNewSite] = useState("");
   const [status, setStatus] = useState("");
+  const [version, setVersion] = useState("");
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateStatus, setUpdateStatus] = useState("");
 
   const refresh = async () => {
     const infoRes = await serverAPI.callPluginMethod<{}, ServerInfo>("get_server_info", {});
@@ -33,6 +49,10 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
     const sitesRes = await serverAPI.callPluginMethod<{}, { success: boolean; sites?: SiteInfo[] }>("list_sites", {});
     if (sitesRes.success && (sitesRes.result as any)?.sites) {
       setSites((sitesRes.result as any).sites as SiteInfo[]);
+    }
+    const verRes = await serverAPI.callPluginMethod<{}, { success: boolean; version?: string }>("get_version", {});
+    if (verRes.success && (verRes.result as any)?.version) {
+      setVersion((verRes.result as any).version);
     }
   };
 
@@ -59,6 +79,37 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
       await refresh();
     } else {
       setStatus((res.result as any)?.error || "Failed to start server");
+    }
+  };
+
+  const checkUpdate = async () => {
+    setUpdateStatus("Checking for updates...");
+    const res = await serverAPI.callPluginMethod<{}, any>("check_update", {});
+    if (res.success) {
+      const r = res.result as UpdateInfo;
+      setUpdate(r);
+      if (!r.success) setUpdateStatus(r.error || "Update check failed");
+      else if (r.update_available) setUpdateStatus(`Update available: ${r.latest}`);
+      else setUpdateStatus(`Up to date (${r.current || version})`);
+    } else {
+      setUpdateStatus("Update check failed");
+    }
+  };
+
+  const doUpdate = async () => {
+    setUpdateStatus("Installing update...");
+    const res = await serverAPI.callPluginMethod<{}, any>("do_update", {});
+    if (res.success) {
+      const r = res.result as any;
+      if (r?.success && r?.updated) {
+        setUpdateStatus(`Updated to ${r.version || "latest"}. Restarting plugin loader...`);
+      } else if (r?.success) {
+        setUpdateStatus(r?.message || "Already up to date");
+      } else {
+        setUpdateStatus(r?.error || "Update failed");
+      }
+    } else {
+      setUpdateStatus("Update failed");
     }
   };
 
@@ -115,6 +166,28 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
         {status ? (
           <PanelSectionRow>
             <div style={{ fontSize: "12px", opacity: 0.9 }}>{status}</div>
+          </PanelSectionRow>
+        ) : null}
+      </PanelSection>
+
+      <PanelSection title="Updates">
+        <PanelSectionRow>
+          <div style={{ fontSize: "12px", lineHeight: "1.4" }}>
+            <div><b>Installed version:</b> {version || "(unknown)"}</div>
+            {update?.latest ? <div><b>Latest:</b> {update.latest}</div> : null}
+          </div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={checkUpdate}>Check for Updates</ButtonItem>
+        </PanelSectionRow>
+        {update?.update_available ? (
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={doUpdate}>Install Update</ButtonItem>
+          </PanelSectionRow>
+        ) : null}
+        {updateStatus ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: "12px", opacity: 0.9 }}>{updateStatus}</div>
           </PanelSectionRow>
         ) : null}
       </PanelSection>

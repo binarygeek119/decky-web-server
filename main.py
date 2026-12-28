@@ -541,6 +541,117 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    @staticmethod
+    def _local_version():
+        try:
+            pkg_path = os.path.join(os.path.dirname(__file__), "package.json")
+            if os.path.exists(pkg_path):
+                with open(pkg_path, "r", encoding="utf-8") as f:
+                    return json.load(f).get("version", "0.0.0")
+        except Exception:
+            pass
+        return "0.0.0"
+
+    @staticmethod
+    def _version_tuple(v):
+        import re
+        parts = re.findall(r"\d+", str(v or ""))
+        return tuple(int(p) for p in parts) or (0,)
+
+    async def get_version(self):
+        return {"success": True, "version": Plugin._local_version()}
+
+    async def check_update(self):
+        try:
+            import urllib.request, ssl
+            url = "https://api.github.com/repos/binarygeek119/decky-web-server/releases/latest"
+            req = urllib.request.Request(url, headers={"User-Agent": "decky-web-server", "Accept": "application/vnd.github+json"})
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+            except Exception:
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+            tag = (data.get("tag_name") or "").strip()
+            latest = tag.lstrip("v")
+            current = Plugin._local_version()
+            asset_url = None
+            for a in (data.get("assets") or []):
+                name = a.get("name", "")
+                if name.endswith(".zip"):
+                    asset_url = a.get("browser_download_url")
+                    break
+            return {
+                "success": True,
+                "current": current,
+                "latest": latest,
+                "tag": tag,
+                "update_available": Plugin._version_tuple(latest) > Plugin._version_tuple(current),
+                "asset_url": asset_url,
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e), "current": Plugin._local_version()}
+
+    async def do_update(self):
+        try:
+            import urllib.request, ssl, tempfile, zipfile, shutil as _shutil, subprocess as _subprocess
+            info = await self.check_update()
+            if not info.get("success"):
+                return info
+            if not info.get("update_available"):
+                return {"success": True, "updated": False, "message": "Already up to date", **info}
+            asset_url = info.get("asset_url")
+            if not asset_url:
+                return {"success": False, "error": "No release asset found", **info}
+            tmp = tempfile.mkdtemp(prefix="decky-web-server-update-")
+            zip_path = os.path.join(tmp, "update.zip")
+            req = urllib.request.Request(asset_url, headers={"User-Agent": "decky-web-server"})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    data = resp.read()
+            except Exception:
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                with urllib.request.urlopen(req, timeout=120, context=ctx) as resp:
+                    data = resp.read()
+            with open(zip_path, "wb") as f:
+                f.write(data)
+            extract_dir = os.path.join(tmp, "extract")
+            os.makedirs(extract_dir, exist_ok=True)
+            with zipfile.ZipFile(zip_path, "r") as z:
+                z.extractall(extract_dir)
+            src_root = None
+            for root, dirs, files in os.walk(extract_dir):
+                if "plugin.json" in files and "main.py" in files:
+                    src_root = root
+                    break
+            if not src_root:
+                return {"success": False, "error": "Could not find plugin files in update package"}
+            plugin_dir = os.path.dirname(__file__)
+            for name in os.listdir(src_root):
+                s = os.path.join(src_root, name)
+                d = os.path.join(plugin_dir, name)
+                if os.path.isdir(s):
+                    if os.path.exists(d):
+                        _shutil.rmtree(d)
+                    _shutil.copytree(s, d)
+                else:
+                    _shutil.copy2(s, d)
+            restarted = False
+            try:
+                _subprocess.Popen(["systemctl", "restart", "plugin_loader.service"], stdout=_subprocess.DEVNULL, stderr=_subprocess.DEVNULL)
+                restarted = True
+            except Exception as e:
+                decky_plugin.logger.warning(f"Update installed but restart failed: {e}")
+            return {"success": True, "updated": True, "restarted": restarted, "version": info.get("latest")}
+        except Exception as e:
+            decky_plugin.logger.error(f"Update failed: {e}")
+            return {"success": False, "error": str(e)}
+
     async def install_server(self):
         """Install/enable/start the web server service (best-effort) and return status."""
         try:

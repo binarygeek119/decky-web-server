@@ -1,6 +1,6 @@
 {
   "name": "decky-web-server",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Decky plugin that hosts a local web server for other plugins",
   "scripts": {
     "build": "shx rm -rf dist && rollup -c",
