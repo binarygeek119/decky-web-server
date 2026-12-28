@@ -155,7 +155,7 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={installServer}>Install / Start Server</ButtonItem>
+          <ButtonItem layout="below" onClick={installServer}>Install Server/Service</ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={startServer}>Start Server</ButtonItem>
