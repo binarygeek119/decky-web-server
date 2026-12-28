@@ -515,7 +515,7 @@ WantedBy=multi-user.target
             except Exception as e:
                 decky_plugin.logger.error(f"Failed to reconfigure service: {e}")
             Plugin._stop_server_process()
-            return {"success": True, **(await self.get_server_info())}
+            return {"success": True, **(await Plugin.get_server_info())}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -546,7 +546,7 @@ WantedBy=multi-user.target
                         stderr=subprocess.STDOUT,
                     )
 
-            info = await self.get_server_info()
+            info = await Plugin.get_server_info()
             info["success"] = True
             info["service_error"] = service_error
             info["service_active"] = is_active
@@ -614,7 +614,7 @@ WantedBy=multi-user.target
     async def do_update():
         try:
             import urllib.request, ssl, tempfile, zipfile, shutil as _shutil, subprocess as _subprocess
-            info = await self.check_update()
+            info = await Plugin.check_update()
             if not info.get("success"):
                 return info
             if not info.get("update_available"):
@@ -700,7 +700,7 @@ WantedBy=multi-user.target
                         stderr=subprocess.STDOUT,
                     )
 
-            info = await self.get_server_info()
+            info = await Plugin.get_server_info()
             info["success"] = True
             info["service_error"] = service_error
             info["service_active"] = is_active
