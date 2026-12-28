@@ -76,7 +76,9 @@ jobs:
       - name: Create distribution zip
         run: |
           mkdir -p package/decky-web-server
-          cp -r dist package.json plugin.json main.py server.py settings.py README.md LICENSE assets defaults package/decky-web-server/
+          for item in dist package.json plugin.json main.py server.py settings.py README.md LICENSE assets defaults; do
+            if [ -e "$item" ]; then cp -r "$item" package/decky-web-server/; fi
+          done
           cd package
           zip -r "../decky-web-server-${{ needs.check-version.outputs.tag }}.zip" decky-web-server
 
