@@ -243,7 +243,12 @@ WantedBy=multi-user.target
             decky_plugin.logger.error(f"Server script not found: {server_py}")
             return
         env = Plugin._service_env()
-        python = shutil.which("python3") or "/usr/bin/python3"
+        python = "/usr/bin/python3"
+        if not os.path.exists(python):
+            python = shutil.which("python3") or shutil.which("python") or "/usr/bin/python3"
+        # Never use the Decky Loader binary as the Python interpreter (fork bomb)
+        if "PluginLoader" in os.path.basename(python):
+            python = "/usr/bin/python3"
         try:
             cls.server_process = subprocess.Popen(
                 [python, server_py],
