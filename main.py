@@ -311,7 +311,8 @@ WantedBy=multi-user.target
 
     # ------------------------- public API -------------------------
 
-    async def get_server_info(self):
+    @staticmethod
+    async def get_server_info():
         cfg = Plugin._load_config()
         host = cfg.get("host", DEFAULT_HOST)
         port = cfg.get("port", DEFAULT_PORT)
@@ -325,7 +326,8 @@ WantedBy=multi-user.target
             "service": SERVICE_NAME,
         }
 
-    async def list_sites(self):
+    @staticmethod
+    async def list_sites():
         root = Plugin._root_dir()
         sites = []
         for name in sorted(os.listdir(root)):
@@ -338,7 +340,8 @@ WantedBy=multi-user.target
                 })
         return {"success": True, "sites": sites}
 
-    async def create_site(self, name: str):
+    @staticmethod
+    async def create_site(name: str):
         try:
             site_dir = Plugin._site_dir(name)
             os.makedirs(site_dir, exist_ok=True)
@@ -352,7 +355,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def delete_site(self, name: str):
+    @staticmethod
+    async def delete_site(name: str):
         try:
             site_name = _safe_name(name)
             site_dir = Plugin._site_dir(site_name)
@@ -365,7 +369,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def list_files(self, site: str, relative_path: str = ""):
+    @staticmethod
+    async def list_files(site: str, relative_path: str = ""):
         try:
             base = Plugin._resolve_site_path(site, relative_path)
             if not os.path.exists(base):
@@ -384,7 +389,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def write_file(self, site: str, relative_path: str, content: str, encoding: str = "utf-8"):
+    @staticmethod
+    async def write_file(site: str, relative_path: str, content: str, encoding: str = "utf-8"):
         """Write a text file into a site's folder. Creates parent dirs as needed."""
         try:
             if not relative_path or not str(relative_path).strip():
@@ -397,7 +403,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def write_binary(self, site: str, relative_path: str, content_base64: str):
+    @staticmethod
+    async def write_binary(site: str, relative_path: str, content_base64: str):
         """Write a binary file (base64 content) into a site's folder."""
         try:
             if not relative_path or not str(relative_path).strip():
@@ -411,7 +418,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def read_file(self, site: str, relative_path: str, encoding: str = "utf-8"):
+    @staticmethod
+    async def read_file(site: str, relative_path: str, encoding: str = "utf-8"):
         try:
             target = Plugin._resolve_site_path(site, relative_path)
             with open(target, "r", encoding=encoding) as f:
@@ -419,7 +427,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def install_files(self, site: str, files: list, clean: bool = False):
+    @staticmethod
+    async def install_files(site: str, files: list, clean: bool = False):
         """Bulk-install files into a site.
 
         Each file item: {"path": "index.html", "content": "...", "base64": false}
@@ -465,7 +474,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def delete_file(self, site: str, relative_path: str = ""):
+    @staticmethod
+    async def delete_file(site: str, relative_path: str = ""):
         try:
             site_name = _safe_name(site)
             target = Plugin._resolve_site_path(site_name, relative_path)
@@ -482,14 +492,16 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def get_site_path(self, name: str):
+    @staticmethod
+    async def get_site_path(name: str):
         try:
             site_name = _safe_name(name)
             return {"success": True, "name": site_name, "path": Plugin._site_dir(site_name), "url": f"{Plugin._base_url()}/{site_name}/"}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def set_server_config(self, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT):
+    @staticmethod
+    async def set_server_config(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT):
         try:
             host = (host or DEFAULT_HOST).strip() or DEFAULT_HOST
             port = int(port)
@@ -507,7 +519,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def start_server(self):
+    @staticmethod
+    async def start_server():
         """Start the web server (service if available, otherwise fallback process)."""
         try:
             os.makedirs(Plugin._root_dir(), exist_ok=True)
@@ -558,10 +571,12 @@ WantedBy=multi-user.target
         parts = re.findall(r"\d+", str(v or ""))
         return tuple(int(p) for p in parts) or (0,)
 
-    async def get_version(self):
+    @staticmethod
+    async def get_version():
         return {"success": True, "version": Plugin._local_version()}
 
-    async def check_update(self):
+    @staticmethod
+    async def check_update():
         try:
             import urllib.request, ssl
             url = "https://api.github.com/repos/binarygeek119/decky-web-server/releases/latest"
@@ -595,7 +610,8 @@ WantedBy=multi-user.target
         except Exception as e:
             return {"success": False, "error": str(e), "current": Plugin._local_version()}
 
-    async def do_update(self):
+    @staticmethod
+    async def do_update():
         try:
             import urllib.request, ssl, tempfile, zipfile, shutil as _shutil, subprocess as _subprocess
             info = await self.check_update()
@@ -652,7 +668,8 @@ WantedBy=multi-user.target
             decky_plugin.logger.error(f"Update failed: {e}")
             return {"success": False, "error": str(e)}
 
-    async def install_server(self):
+    @staticmethod
+    async def install_server():
         """Install/enable/start the web server service (best-effort) and return status."""
         try:
             os.makedirs(Plugin._root_dir(), exist_ok=True)
