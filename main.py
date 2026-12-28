@@ -40,23 +40,28 @@ class Plugin:
     server_process: subprocess.Popen | None = None
     _tasks: List[asyncio.Task]
 
-    def _plugin_dir(self) -> str:
+    @staticmethod
+    def _plugin_dir() -> str:
         return decky_plugin.DECKY_PLUGIN_DIR
 
-    def _settings_dir(self) -> str:
+    @staticmethod
+    def _settings_dir() -> str:
         return decky_plugin.DECKY_PLUGIN_SETTINGS_DIR
 
-    def _root_dir(self) -> str:
-        root = os.path.join(self._settings_dir(), "sites")
+    @staticmethod
+    def _root_dir() -> str:
+        root = os.path.join(Plugin._settings_dir(), "sites")
         os.makedirs(root, exist_ok=True)
         return root
 
-    def _config_path(self) -> str:
-        return os.path.join(self._settings_dir(), "server.json")
+    @staticmethod
+    def _config_path() -> str:
+        return os.path.join(Plugin._settings_dir(), "server.json")
 
-    def _load_config(self) -> Dict[str, Any]:
+    @staticmethod
+    def _load_config() -> Dict[str, Any]:
         cfg = {"host": DEFAULT_HOST, "port": DEFAULT_PORT}
-        path = self._config_path()
+        path = Plugin._config_path()
         if os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as f:
@@ -70,25 +75,30 @@ class Plugin:
                 decky_plugin.logger.error(f"Failed to read server config: {e}")
         return cfg
 
-    def _save_config(self, cfg: Dict[str, Any]) -> None:
-        os.makedirs(self._settings_dir(), exist_ok=True)
-        with open(self._config_path(), "w", encoding="utf-8") as f:
+    @staticmethod
+    def _save_config(cfg: Dict[str, Any]) -> None:
+        os.makedirs(Plugin._settings_dir(), exist_ok=True)
+        with open(Plugin._config_path(), "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
 
-    def _host(self) -> str:
-        return self._load_config().get("host", DEFAULT_HOST)
+    @staticmethod
+    def _host() -> str:
+        return Plugin._load_config().get("host", DEFAULT_HOST)
 
-    def _port(self) -> int:
-        return int(self._load_config().get("port", DEFAULT_PORT))
+    @staticmethod
+    def _port() -> int:
+        return int(Plugin._load_config().get("port", DEFAULT_PORT))
 
-    def _base_url(self) -> str:
-        host = self._host()
+    @staticmethod
+    def _base_url() -> str:
+        host = Plugin._host()
         display_host = "localhost" if host in ("0.0.0.0", "127.0.0.1") else host
-        return f"http://{display_host}:{self._port()}"
+        return f"http://{display_host}:{Plugin._port()}"
 
-    def _resolve_site_path(self, site: str, relative_path: str = "") -> str:
+    @staticmethod
+    def _resolve_site_path(site: str, relative_path: str = "") -> str:
         site_name = _safe_name(site)
-        root = os.path.realpath(self._root_dir())
+        root = os.path.realpath(Plugin._root_dir())
         base = os.path.realpath(os.path.join(root, site_name))
         # base may not exist yet for create operations; check against joined normalized path
         rel = (relative_path or "").replace("\\", "/").lstrip("/")
@@ -97,35 +107,39 @@ class Plugin:
             raise ValueError("Invalid path")
         return target
 
-    def _site_dir(self, site: str) -> str:
-        return self._resolve_site_path(site, "")
+    @staticmethod
+    def _site_dir(site: str) -> str:
+        return Plugin._resolve_site_path(site, "")
 
     # ------------------------- lifecycle -------------------------
 
-    async def _main(self):
-        self._tasks = []
+    @classmethod
+    async def _main(cls, *args, **kwargs):
+        cls._tasks = []
         decky_plugin.logger.info("Decky Web Server: starting")
-        os.makedirs(self._root_dir(), exist_ok=True)
-        self._migrate_legacy_sites()
+        os.makedirs(Plugin._root_dir(), exist_ok=True)
+        Plugin._migrate_legacy_sites()
         try:
-            self._ensure_service()
+            Plugin._ensure_service()
         except Exception as e:
             decky_plugin.logger.error(f"Decky Web Server: failed to ensure systemd service: {e}")
         # Fallback in-process server (harmless if service already bound the port)
-        self._tasks.append(asyncio.create_task(self._run_server_process(), name="decky-web-server"))
+        cls._tasks.append(asyncio.create_task(Plugin._run_server_process(), name="decky-web-server"))
 
-    async def _unload(self):
+    @classmethod
+    async def _unload(cls, *args, **kwargs):
         decky_plugin.logger.info("Decky Web Server: unloading")
-        for task in getattr(self, "_tasks", []):
+        for task in getattr(cls, "_tasks", []):
             task.cancel()
             try:
                 await task
             except asyncio.CancelledError:
                 pass
-        self._stop_server_process()
+        Plugin._stop_server_process()
         decky_plugin.logger.info("Decky Web Server: unloaded")
 
-    async def _uninstall(self):
+    @classmethod
+    async def _uninstall(cls, *args, **kwargs):
         # Best-effort: stop and remove service. Keep site data.
         try:
             subprocess.run(["systemctl", "disable", "--now", SERVICE_NAME], check=False)
@@ -139,37 +153,41 @@ class Plugin:
         except Exception as e:
             decky_plugin.logger.error(f"Failed to remove service: {e}")
 
-    async def _migration(self):
+    @classmethod
+    async def _migration(cls, *args, **kwargs):
         # Reserved for future migrations
         return
 
     # ------------------------- server/service -------------------------
 
-    def _server_script(self) -> str:
+    @staticmethod
+    def _server_script() -> str:
         # server.py is shipped at plugin root
-        return os.path.join(self._plugin_dir(), "server.py")
+        return os.path.join(Plugin._plugin_dir(), "server.py")
 
-    def _service_env(self) -> Dict[str, str]:
+    @staticmethod
+    def _service_env() -> Dict[str, str]:
         env = os.environ.copy()
-        cfg = self._load_config()
+        cfg = Plugin._load_config()
         env["DWS_HOST"] = str(cfg.get("host", DEFAULT_HOST))
         env["DWS_PORT"] = str(cfg.get("port", DEFAULT_PORT))
-        env["DWS_ROOT"] = self._root_dir()
-        env["DECKY_PLUGIN_SETTINGS_DIR"] = self._settings_dir()
+        env["DWS_ROOT"] = Plugin._root_dir()
+        env["DECKY_PLUGIN_SETTINGS_DIR"] = Plugin._settings_dir()
         return env
 
-    def _ensure_service(self) -> None:
-        server_py = self._server_script()
+    @staticmethod
+    def _ensure_service() -> None:
+        server_py = Plugin._server_script()
         if not os.path.exists(server_py):
             decky_plugin.logger.error(f"Server script not found: {server_py}")
             return
 
         service_path = f"/etc/systemd/system/{SERVICE_NAME}"
-        cfg = self._load_config()
+        cfg = Plugin._load_config()
         host = str(cfg.get("host", DEFAULT_HOST))
         port = int(cfg.get("port", DEFAULT_PORT))
-        root = self._root_dir()
-        settings_dir = self._settings_dir()
+        root = Plugin._root_dir()
+        settings_dir = Plugin._settings_dir()
 
         service = f"""[Unit]
 Description=Decky Web Server (static sites for Decky plugins)
@@ -178,7 +196,7 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 {server_py}
-WorkingDirectory={self._plugin_dir()}
+WorkingDirectory={Plugin._plugin_dir()}
 Environment=DWS_HOST={host}
 Environment=DWS_PORT={port}
 Environment=DWS_ROOT={root}
@@ -217,26 +235,28 @@ WantedBy=multi-user.target
         subprocess.run(["systemctl", "restart", SERVICE_NAME], check=False)
         decky_plugin.logger.info(f"{SERVICE_NAME} ensured (host={host} port={port} root={root})")
 
-    async def _run_server_process(self):
+    @classmethod
+    async def _run_server_process(cls):
         """Fallback in-process managed server (useful when systemd is unavailable)."""
-        server_py = self._server_script()
+        server_py = Plugin._server_script()
         if not os.path.exists(server_py):
             decky_plugin.logger.error(f"Server script not found: {server_py}")
             return
-        env = self._service_env()
+        env = Plugin._service_env()
+        python = shutil.which("python3") or "/usr/bin/python3"
         try:
-            self.server_process = subprocess.Popen(
-                [sys.executable, server_py],
+            cls.server_process = subprocess.Popen(
+                [python, server_py],
                 env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.STDOUT,
             )
-            decky_plugin.logger.info(f"Fallback web server started (pid={self.server_process.pid})")
+            decky_plugin.logger.info(f"Fallback web server started (pid={cls.server_process.pid})")
             while True:
-                if self.server_process.poll() is not None:
+                if cls.server_process.poll() is not None:
                     # Exited (often because systemd-owned instance is already on the port). That's fine.
                     decky_plugin.logger.info(
-                        f"Fallback web server exited with code {self.server_process.returncode}"
+                        f"Fallback web server exited with code {cls.server_process.returncode}"
                     )
                     break
                 await asyncio.sleep(5)
@@ -245,26 +265,28 @@ WantedBy=multi-user.target
         except Exception as e:
             decky_plugin.logger.error(f"Fallback web server failed: {e}")
         finally:
-            self._stop_server_process()
+            cls._stop_server_process()
 
-    def _stop_server_process(self):
-        proc = getattr(self, "server_process", None)
+    @classmethod
+    def _stop_server_process(cls):
+        proc = getattr(cls, "server_process", None)
         if proc and proc.poll() is None:
             try:
                 proc.terminate()
             except Exception:
                 pass
-        self.server_process = None
+        cls.server_process = None
 
-    def _migrate_legacy_sites(self):
+    @staticmethod
+    def _migrate_legacy_sites():
         """Migrate legacy per-site folders into the sites root.
 
         Previously some plugins stored data under <settings_dir>/<site>.
         New layout uses <settings_dir>/sites/<site>. We only move known legacy
         folders that look like site content and do not conflict.
         """
-        settings_dir = self._settings_dir()
-        root = self._root_dir()
+        settings_dir = Plugin._settings_dir()
+        root = Plugin._root_dir()
         legacy_names = ("decky-romm", "romm")
         for name in legacy_names:
             src = os.path.join(settings_dir, name)
@@ -285,7 +307,7 @@ WantedBy=multi-user.target
     # ------------------------- public API -------------------------
 
     async def get_server_info(self):
-        cfg = self._load_config()
+        cfg = Plugin._load_config()
         host = cfg.get("host", DEFAULT_HOST)
         port = cfg.get("port", DEFAULT_PORT)
         display_host = "localhost" if host in ("0.0.0.0", "127.0.0.1") else host
@@ -294,12 +316,12 @@ WantedBy=multi-user.target
             "host": host,
             "port": port,
             "url": f"http://{display_host}:{port}",
-            "root": self._root_dir(),
+            "root": Plugin._root_dir(),
             "service": SERVICE_NAME,
         }
 
     async def list_sites(self):
-        root = self._root_dir()
+        root = Plugin._root_dir()
         sites = []
         for name in sorted(os.listdir(root)):
             full = os.path.join(root, name)
@@ -307,20 +329,20 @@ WantedBy=multi-user.target
                 sites.append({
                     "name": name,
                     "path": full,
-                    "url": f"{self._base_url()}/{name}/",
+                    "url": f"{Plugin._base_url()}/{name}/",
                 })
         return {"success": True, "sites": sites}
 
     async def create_site(self, name: str):
         try:
-            site_dir = self._site_dir(name)
+            site_dir = Plugin._site_dir(name)
             os.makedirs(site_dir, exist_ok=True)
             site_name = _safe_name(name)
             return {
                 "success": True,
                 "name": site_name,
                 "path": site_dir,
-                "url": f"{self._base_url()}/{site_name}/",
+                "url": f"{Plugin._base_url()}/{site_name}/",
             }
         except Exception as e:
             return {"success": False, "error": str(e)}
@@ -328,8 +350,8 @@ WantedBy=multi-user.target
     async def delete_site(self, name: str):
         try:
             site_name = _safe_name(name)
-            site_dir = self._site_dir(site_name)
-            root = os.path.realpath(self._root_dir())
+            site_dir = Plugin._site_dir(site_name)
+            root = os.path.realpath(Plugin._root_dir())
             if os.path.realpath(site_dir) == root:
                 return {"success": False, "error": "Refusing to delete sites root"}
             if os.path.exists(site_dir):
@@ -340,7 +362,7 @@ WantedBy=multi-user.target
 
     async def list_files(self, site: str, relative_path: str = ""):
         try:
-            base = self._resolve_site_path(site, relative_path)
+            base = Plugin._resolve_site_path(site, relative_path)
             if not os.path.exists(base):
                 return {"success": True, "files": []}
             if os.path.isfile(base):
@@ -351,7 +373,7 @@ WantedBy=multi-user.target
                 filenames.sort()
                 for fn in filenames:
                     full = os.path.join(dirpath, fn)
-                    rel = os.path.relpath(full, self._site_dir(site)).replace(os.sep, "/")
+                    rel = os.path.relpath(full, Plugin._site_dir(site)).replace(os.sep, "/")
                     out.append(rel)
             return {"success": True, "files": out}
         except Exception as e:
@@ -362,7 +384,7 @@ WantedBy=multi-user.target
         try:
             if not relative_path or not str(relative_path).strip():
                 return {"success": False, "error": "relative_path is required"}
-            target = self._resolve_site_path(site, relative_path)
+            target = Plugin._resolve_site_path(site, relative_path)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with open(target, "w", encoding=encoding) as f:
                 f.write(content if content is not None else "")
@@ -375,7 +397,7 @@ WantedBy=multi-user.target
         try:
             if not relative_path or not str(relative_path).strip():
                 return {"success": False, "error": "relative_path is required"}
-            target = self._resolve_site_path(site, relative_path)
+            target = Plugin._resolve_site_path(site, relative_path)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             data = base64.b64decode(content_base64 or "")
             with open(target, "wb") as f:
@@ -386,7 +408,7 @@ WantedBy=multi-user.target
 
     async def read_file(self, site: str, relative_path: str, encoding: str = "utf-8"):
         try:
-            target = self._resolve_site_path(site, relative_path)
+            target = Plugin._resolve_site_path(site, relative_path)
             with open(target, "r", encoding=encoding) as f:
                 return {"success": True, "content": f.read()}
         except Exception as e:
@@ -401,7 +423,7 @@ WantedBy=multi-user.target
         """
         try:
             site_name = _safe_name(site)
-            site_dir = self._site_dir(site_name)
+            site_dir = Plugin._site_dir(site_name)
             if clean and os.path.exists(site_dir):
                 shutil.rmtree(site_dir)
             os.makedirs(site_dir, exist_ok=True)
@@ -413,7 +435,7 @@ WantedBy=multi-user.target
                 rel = str(item.get("path") or "").strip()
                 if not rel:
                     continue
-                target = self._resolve_site_path(site_name, rel)
+                target = Plugin._resolve_site_path(site_name, rel)
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 if item.get("base64"):
                     data = base64.b64decode(item.get("content") or "")
@@ -431,7 +453,7 @@ WantedBy=multi-user.target
                 "success": True,
                 "name": site_name,
                 "path": site_dir,
-                "url": f"{self._base_url()}/{site_name}/",
+                "url": f"{Plugin._base_url()}/{site_name}/",
                 "files": written,
                 "count": len(written),
             }
@@ -441,8 +463,8 @@ WantedBy=multi-user.target
     async def delete_file(self, site: str, relative_path: str = ""):
         try:
             site_name = _safe_name(site)
-            target = self._resolve_site_path(site_name, relative_path)
-            site_dir = self._site_dir(site_name)
+            target = Plugin._resolve_site_path(site_name, relative_path)
+            site_dir = Plugin._site_dir(site_name)
             if os.path.realpath(target) == os.path.realpath(site_dir):
                 return {"success": False, "error": "Refusing to delete site root; use delete_site"}
             if not os.path.exists(target):
@@ -458,7 +480,7 @@ WantedBy=multi-user.target
     async def get_site_path(self, name: str):
         try:
             site_name = _safe_name(name)
-            return {"success": True, "name": site_name, "path": self._site_dir(site_name), "url": f"{self._base_url()}/{site_name}/"}
+            return {"success": True, "name": site_name, "path": Plugin._site_dir(site_name), "url": f"{Plugin._base_url()}/{site_name}/"}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -469,13 +491,13 @@ WantedBy=multi-user.target
             if not (1 <= port <= 65535):
                 return {"success": False, "error": "Port must be between 1 and 65535"}
             cfg = {"host": host, "port": port}
-            self._save_config(cfg)
+            Plugin._save_config(cfg)
             # Re-apply service and restart fallback
             try:
-                self._ensure_service()
+                Plugin._ensure_service()
             except Exception as e:
                 decky_plugin.logger.error(f"Failed to reconfigure service: {e}")
-            self._stop_server_process()
+            cls._stop_server_process()
             return {"success": True, **(await self.get_server_info())}
         except Exception as e:
             return {"success": False, "error": str(e)}
