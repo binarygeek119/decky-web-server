@@ -58,49 +58,61 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
 
   const installServer = async () => {
     setStatus("Installing/starting server...");
-    const res = await serverAPI.callPluginMethod<{}, any>("install_server", {});
-    if (res.success && (res.result as any)?.success) {
-      const r = res.result as any;
-      setInfo(r as ServerInfo);
-      setStatus(r.service_error ? `Server started (service warning: ${r.service_error})` : "Server installed/started");
-      await refresh();
-    } else {
-      setStatus((res.result as any)?.error || "Failed to install/start server");
+    try {
+      const res = await serverAPI.callPluginMethod<{}, any>("install_server", {});
+      const r = (res?.success ? res.result : res) as any;
+      if (r?.success) {
+        setInfo(r as ServerInfo);
+        setStatus(r.service_error ? `Server started (service warning: ${r.service_error})` : "Server installed/started");
+        await refresh();
+      } else {
+        setStatus(r?.error || (res?.success === false ? "Failed to install/start server" : "Failed to install/start server"));
+      }
+    } catch (e: any) {
+      setStatus(`Failed to install/start server: ${e?.message || e || "unknown error"}`);
     }
   };
 
   const startServer = async () => {
     setStatus("Starting server...");
-    const res = await serverAPI.callPluginMethod<{}, any>("start_server", {});
-    if (res.success && (res.result as any)?.success) {
-      const r = res.result as any;
-      setInfo(r as ServerInfo);
-      setStatus(r.service_error ? `Server start attempted (service warning: ${r.service_error})` : "Server started");
-      await refresh();
-    } else {
-      setStatus((res.result as any)?.error || "Failed to start server");
+    try {
+      const res = await serverAPI.callPluginMethod<{}, any>("start_server", {});
+      const r = (res?.success ? res.result : res) as any;
+      if (r?.success) {
+        setInfo(r as ServerInfo);
+        setStatus(r.service_error ? `Server start attempted (service warning: ${r.service_error})` : "Server started");
+        await refresh();
+      } else {
+        setStatus(r?.error || "Failed to start server");
+      }
+    } catch (e: any) {
+      setStatus(`Failed to start server: ${e?.message || e || "unknown error"}`);
     }
   };
 
   const checkUpdate = async () => {
     setUpdateStatus("Checking for updates...");
-    const res = await serverAPI.callPluginMethod<{}, any>("check_update", {});
-    if (res.success) {
-      const r = res.result as UpdateInfo;
-      setUpdate(r);
-      if (!r.success) setUpdateStatus(r.error || "Update check failed");
-      else if (r.update_available) setUpdateStatus(`Update available: ${r.latest}`);
-      else setUpdateStatus(`Up to date (${r.current || version})`);
-    } else {
-      setUpdateStatus("Update check failed");
+    try {
+      const res = await serverAPI.callPluginMethod<{}, any>("check_update", {});
+      const r = (res?.success ? res.result : res) as UpdateInfo;
+      if (r && typeof r === "object") {
+        setUpdate(r);
+        if (r.success === false) setUpdateStatus(r.error || "Update check failed");
+        else if (r.update_available) setUpdateStatus(`Update available: ${r.latest}`);
+        else setUpdateStatus(`Up to date (${r.current || version || "unknown"})`);
+      } else {
+        setUpdateStatus("Update check failed (no response)");
+      }
+    } catch (e: any) {
+      setUpdateStatus(`Update check failed: ${e?.message || e || "unknown error"}`);
     }
   };
 
   const doUpdate = async () => {
     setUpdateStatus("Installing update...");
-    const res = await serverAPI.callPluginMethod<{}, any>("do_update", {});
-    if (res.success) {
-      const r = res.result as any;
+    try {
+      const res = await serverAPI.callPluginMethod<{}, any>("do_update", {});
+      const r = (res?.success ? res.result : res) as any;
       if (r?.success && r?.updated) {
         setUpdateStatus(`Updated to ${r.version || "latest"}. Restarting plugin loader...`);
       } else if (r?.success) {
@@ -108,8 +120,8 @@ const Content: VFC<{ serverAPI: ServerAPI }> = ({ serverAPI }) => {
       } else {
         setUpdateStatus(r?.error || "Update failed");
       }
-    } else {
-      setUpdateStatus("Update failed");
+    } catch (e: any) {
+      setUpdateStatus(`Update failed: ${e?.message || e || "unknown error"}`);
     }
   };
 
